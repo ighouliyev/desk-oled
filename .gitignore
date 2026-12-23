@@ -1,0 +1,3 @@
+firmware/desk_oled/secrets.h
+build/
+*.bin

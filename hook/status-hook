@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Claude Code hook: publish what the agent is doing right now.
+
+Writes ~/.local/share/desk-oled/status.json ({state, text, ts}) for the desk
+OLED (served by the desk-status container). Must never fail or block the
+agent: every error is swallowed and the hook always exits 0.
+States: listening (a message came in), working (a tool runs), idle (turn ended).
+Only tool names and the short Bash "description" are shown, never commands.
+"""
+import json, os, sys, time
+
+OUT = os.path.expanduser("~/.local/share/desk-oled/status.json")
+EVENTS = os.path.expanduser("~/.local/share/desk-oled/events.txt")
+KEEP = 8  # last events, so the display can replay states shorter than its poll interval
+
+TOOLS = {
+    "mcp__plugin_telegram_telegram__reply": "пишу тебе в Telegram",
+    "mcp__plugin_telegram_telegram__react": "ставлю реакцию",
+    "mcp__plugin_telegram_telegram__edit_message": "правлю сообщение",
+    "mcp__plugin_telegram_telegram__download_attachment": "скачиваю вложение",
+    "Read": "читаю файл", "Write": "пишу файл", "Edit": "правлю код",
+    "WebSearch": "ищу в интернете", "WebFetch": "читаю страницу",
+    "Agent": "запускаю помощника", "ToolSearch": "ищу инструмент",
+}
+
+def describe(ev):
+    name = ev.get("tool_name", "")
+    inp = ev.get("tool_input") or {}
+    if name == "Bash":
+        d = (inp.get("description") or "").strip()
+        return d or "выполняю команду"
+    if name == "WebSearch" and inp.get("query"):
+        return "ищу: " + str(inp["query"])
+    if name in TOOLS:
+        return TOOLS[name]
+    if name.startswith("mcp__"):
+        return name.split("__")[-1].replace("_", " ")
+    return name or "работаю"
+
+def main():
+    try:
+        ev = json.load(sys.stdin)
+    except Exception:
+        return
+    kind = ev.get("hook_event_name", "")
+    if kind == "UserPromptSubmit":
+        st = {"state": "listening", "text": "читаю твоё сообщение"}
+    elif kind == "PreToolUse":
+        st = {"state": "working", "text": describe(ev)}
+    elif kind == "Stop":
+        st = {"state": "idle", "text": "жду сообщений"}
+    elif kind == "SessionStart":
+        st = {"state": "listening", "text": "просыпаюсь"}
+    else:
+        return
+    st["text"] = st["text"][:80]
+    st["ts"] = int(time.time())
+    tmp = OUT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+    # events.txt: one "ms|state|text" line per event, newest last
+    line = "%d|%s|%s" % (int(time.time() * 1000), st["state"], st["text"].replace("\n", " ").replace("|", "/"))
+    try:
+        with open(EVENTS) as f:
+            lines = f.read().splitlines()[-(KEEP - 1):]
+    except OSError:
+        lines = []
+    lines.append(line)
+    tmp = EVENTS + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, EVENTS)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

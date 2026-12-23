@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "/path/to/status-hook" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/path/to/status-hook" }] }],
+    "PreToolUse":       [{ "hooks": [{ "type": "command", "command": "/path/to/status-hook" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "/path/to/status-hook" }] }]
+  }
+}

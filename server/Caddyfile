@@ -1,0 +1,36 @@
+:8080 {
+	@authorized header Authorization "Bearer {$DESK_TOKEN}"
+	handle /status {
+		handle @authorized {
+			header Cache-Control "no-store"
+			rewrite * /status.json
+			file_server {
+				root /data
+			}
+		}
+		respond 401
+	}
+	handle /events {
+		handle @authorized {
+			header Cache-Control "no-store"
+			header Content-Type "text/plain; charset=utf-8"
+			rewrite * /events.txt
+			file_server {
+				root /data
+			}
+		}
+		respond 401
+	}
+	handle /summary {
+		handle @authorized {
+			header Cache-Control "no-store"
+			header Content-Type "text/plain; charset=utf-8"
+			rewrite * /summary.txt
+			file_server {
+				root /data
+			}
+		}
+		respond 401
+	}
+	respond 404
+}
